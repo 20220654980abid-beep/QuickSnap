@@ -1,181 +1,96 @@
 ﻿using System;
 using SwinGameSDK;
+using CardGames.GameLogic;
 
-#if DEBUG
-using NUnit.Framework;
-#endif 
-
-
-namespace CardGames.GameLogic
+namespace CardGames
 {
-	/// <summary>
-	/// The Snap card game in which the user scores a point if they
-	/// click when the rank of the last two cards match.
-	/// </summary>
-	public class Snap
-	{
-		// Keep only the last two cards...
-		private readonly Card[] _topCards = new Card[2];
-
-		// Have a Deck of cards to play with.
-		private readonly Deck _deck;
-
-		// Use a timer to allow the game to draw cards at timed intervals
-		private readonly Timer _gameTimer;
-
-		// The amount of time that must pass before a card is flipped?
-		private int _flipTime = 1000;
-
-		// the score for the 2 players
-		private int[] _score = new int[2];
-
-		private bool _started = false;
+    public class SnapGame
+    {
+        public static void LoadResources()
+        {
+            Bitmap cards;
+            cards = SwinGame.LoadBitmapNamed ("Cards", "Cards.png");
+            SwinGame.BitmapSetCellDetails (cards, 82, 110, 13, 5, 53);
+        }
 
 		/// <summary>
-		/// Create a new game of Snap!
+		/// Respond to the user input -- with requests affecting myGame
 		/// </summary>
-		public Snap ()
+		/// <param name="myGame">The game object to update in response to events.</param>
+		private static void HandleUserInput(Snap myGame)
 		{
-			_deck = new Deck ();
-		}
+			SwinGame.ProcessEvents();
 
-		/// <summary>
-		/// Gets the card on the top of the "flip" stack. This card will be face up.
-		/// </summary>
-		/// <value>The top card.</value>
-		public Card TopCard
-		{
-			get
+			// CHANGED: Spacebar now starts the game
+			if (SwinGame.KeyTyped (KeyCode.vk_SPACE))
 			{
-				return _topCards [1];
+				myGame.Start ();
+			}
+
+			// ADDED: Player hit logic with Left/Right Shift
+			bool player0Hit = SwinGame.KeyDown(KeyCode.vk_LSHIFT);
+			bool player1Hit = SwinGame.KeyDown(KeyCode.vk_RSHIFT);
+
+			if (player0Hit && player1Hit)
+			{
+				// Both pressed → Dead Heat, do nothing
+			}
+			else if (player0Hit)
+			{
+				myGame.PlayerHit(0);
+			}
+			else if (player1Hit)
+			{
+				myGame.PlayerHit(1);
 			}
 		}
 
 		/// <summary>
-		/// Indicates if there are cards remaining in the Snap game's Deck.
-		/// The game is over when there are no cards remaining.
+		/// Draws the game to the Window.
 		/// </summary>
-		/// <value><c>true</c> if cards remain; otherwise, <c>false</c>.</value>
-		public bool CardsRemain
+		/// <param name="myGame">The details of the game -- mostly top card and scores.</param>
+		private static void DrawGame(Snap myGame)
 		{
-			get { return _deck.CardsRemaining > 0; }
-		}
+			SwinGame.ClearScreen(Color.White);
 
-		/// <summary>
-		/// Determines how many milliseconds need to pass before a new card is drawn
-		/// and placed on the top of the game's card stack.
-		/// </summary>
-		/// <value>The flip time.</value>
-		public int FlipTime
-		{
-			get { return _flipTime; }
-			set { _flipTime = value; }
-		}
-
-		/// <summary>
-		/// Indicates if the game has already been started. You can only start the game once.
-		/// </summary>
-		/// <value><c>true</c> if this instance is started; otherwise, <c>false</c>.</value>
-		public bool IsStarted
-		{
-			get { return _started; }
-		}
-
-		/// <summary>
-		/// Start the Snap game playing!
-		/// </summary>
-		public void Start()
-		{
-			if ( ! IsStarted )			// only start if not already started!
+			Card top = myGame.TopCard;
+			if (top != null)
 			{
-				_started = true;
-				_deck.Shuffle ();		// Return the cards and shuffle
-
-				FlipNextCard ();		// Flip the first card...
+				SwinGame.DrawText ("Top Card is " + top.ToString (), Color.RoyalBlue, 0, 20);
+				SwinGame.DrawText ("Player 1 score: " + myGame.Score(0), Color.RoyalBlue, 0, 30);
+				SwinGame.DrawText ("Player 2 score: " + myGame.Score(1), Color.RoyalBlue, 0, 40);
+				SwinGame.DrawCell (SwinGame.BitmapNamed ("Cards"), top.CardIndex, 350, 50);
 			}
-		}
-			
-		public void FlipNextCard()
-		{
-			if (_deck.CardsRemaining > 0)			// have cards...
-			{
-				_topCards [0] = _topCards [1];		// move top to card 2
-				_topCards [1] = _deck.Draw ();		// get a new top card
-				_topCards[1].TurnOver();			// reveal card
-			}
-		}
-
-		/// <summary>
-		/// Update the game. This should be called in the Game loop to enable
-		/// the game to update its internal state.
-		/// </summary>
-		public void Update()
-		{
-			//TODO: implement update to automatically slip cards!
-		}
-
-		/// <summary>
-		/// Gets the player's score.
-		/// </summary>
-		/// <value>The score.</value>
-		public int Score(int idx)
-		{
-			if ( idx >= 0 && idx < _score.Length )
-				return _score[idx]; 
 			else
-				return 0;
+			{
+				SwinGame.DrawText ("No card played yet...", Color.RoyalBlue, 0, 20);
+			}
+
+			SwinGame.DrawCell (SwinGame.BitmapNamed ("Cards"), 52, 160, 50);
+			SwinGame.RefreshScreen(60);
 		}
 
 		/// <summary>
-		/// The player hit the top of the cards "snap"! :)
-		/// Check if the top two cards' ranks match.
+		/// Updates the game -- it should flip the cards itself once started!
 		/// </summary>
-		public void PlayerHit (int player)
+		/// <param name="myGame">The game to be updated...</param>
+		private static void UpdateGame(Snap myGame)
 		{
-			//TODO: consider deducting score for miss hits???
-			if ( player >= 0 && player < _score.Length &&  	// its a valid player
-				 IsStarted && 								// and the game is started
-				 _topCards [0] != null && _topCards [0].Rank == _topCards [1].Rank) // and its a match
-			{
-				_score[player]++;
-				//TODO: consider playing a sound here...
-			}
-
-			// stop the game...
-			_started = false;
-		}
-	
-		#region Snap Game Unit Tests
-		#if DEBUG
-
-		public class SnapTests
-		{
-			[Test]
-			public void TestSnapCreation()
-			{
-				Snap s = new Snap();
-
-				Assert.IsTrue(s.CardsRemain);
-				Assert.IsNull (s.TopCard);
-			}
-
-			[Test]
-			public void TestFlipNextCard()
-			{
-				Snap s = new Snap();
-
-				Assert.IsTrue(s.CardsRemain);
-				Assert.IsNull (s.TopCard);
-
-				s.FlipNextCard ();
-
-				Assert.IsNull (s._topCards [0]);
-				Assert.IsNotNull (s._topCards [1]);
-			}
+			myGame.Update();
 		}
 
-		#endif 
-		#endregion
-	}
+        public static void Main()
+        {
+            SwinGame.OpenGraphicsWindow("Snap!", 860, 500);
+            LoadResources();
+			Snap myGame = new Snap ();
+
+            while(false == SwinGame.WindowCloseRequested())
+            {
+				HandleUserInput (myGame);
+				DrawGame (myGame);
+				UpdateGame (myGame);
+            }
+        }
+    }
 }
-
